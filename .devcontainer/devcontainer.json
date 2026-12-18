@@ -1,0 +1,22 @@
+{
+  "name": "C言語 練習環境",
+  "image": "mcr.microsoft.com/devcontainers/cpp:1-bookworm",
+  "hostRequirements": {
+    "cpus": 2
+  },
+  "postCreateCommand": "chmod +x judge scripts/*.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools",
+        "MS-CEINTL.vscode-language-pack-ja"
+      ],
+      "settings": {
+        "locale": "ja",
+        "files.eol": "\n",
+        "C_Cpp.default.cStandard": "c11",
+        "C_Cpp.default.compilerPath": "/usr/bin/gcc"
+      }
+    }
+  }
+}

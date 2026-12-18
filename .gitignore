@@ -1,0 +1,5 @@
+*.out
+!problems/*/tests/*.out
+*.exe
+a.out
+prog

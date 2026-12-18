@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# C言語練習用の自動採点スクリプト
+#
+# 使い方:
+#   ./judge 1-2                  problems/1-2/main.c を採点する
+#   ./judge problems/1-2/main.c  ファイルを直接指定して採点する
+#   ./judge 1-2 別のファイル.c   問題1-2のテストで別のファイルを採点する
+#   ./judge list                 問題の一覧を表示する
+
+set -u
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+GREEN=$'\e[32m'; RED=$'\e[31m'; YELLOW=$'\e[33m'; BOLD=$'\e[1m'; RESET=$'\e[0m'
+
+usage() {
+  sed -n '4,8p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+[ $# -ge 1 ] || usage
+
+if [ "$1" = "list" ]; then
+  for d in "$ROOT"/problems/*/; do
+    printf '%-5s %s\n' "$(basename "$d")" "$(head -n 1 "$d/README.md" | sed 's/^# //')"
+  done
+  exit 0
+fi
+
+# 引数から問題番号とソースファイルを決める
+arg="$1"
+src=""
+if [ -f "$arg" ]; then
+  src="$(cd "$(dirname "$arg")" && pwd)/$(basename "$arg")"
+  id="$(basename "$(dirname "$src")")"
+elif [ -d "$arg" ]; then
+  id="$(basename "$(cd "$arg" && pwd)")"
+else
+  id="$arg"
+fi
+pdir="$ROOT/problems/$id"
+if [ ! -d "$pdir/tests" ]; then
+  echo "${RED}問題「$id」が見つかりません。${RESET} ./judge list で一覧を確認してください。"
+  exit 2
+fi
+[ $# -ge 2 ] && src="$2"
+[ -n "$src" ] || src="$pdir/main.c"
+if [ ! -f "$src" ]; then
+  echo "${RED}ファイル「$src」がありません。${RESET}"
+  exit 2
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+echo "${BOLD}問題 $id を採点します${RESET} ($src)"
+
+# コンパイル
+if ! gcc -std=c11 -Wall -Wextra -o "$tmp/prog" "$src" -lm 2> "$tmp/cc.log"; then
+  cat "$tmp/cc.log"
+  echo "${RED}${BOLD}コンパイルエラー${RESET}: 上のエラーメッセージの行番号を見て直しましょう。"
+  exit 1
+fi
+if [ -s "$tmp/cc.log" ]; then
+  cat "$tmp/cc.log"
+  echo "${YELLOW}警告が出ています(採点は続けます)。${RESET}"
+fi
+
+# 入力を促す文字列(prompts)は比べる前に取り除く。
+# 入力した文字は画面に出ないため、プロンプトと結果が同じ行につながるのを避けるため。
+strip_prompts() {
+  local out
+  out="$(cat)"
+  if [ -f "$pdir/prompts" ]; then
+    while IFS= read -r p || [ -n "$p" ]; do
+      [ -n "$p" ] || continue
+      out="${out//"$p"/}"
+      p="${p%"${p##*[![:space:]]}"}"
+      out="${out//"$p"/}"
+    done < "$pdir/prompts"
+  fi
+  printf '%s\n' "$out"
+}
+
+# 行末の空白と末尾の空行は無視する
+normalize() {
+  awk '{ sub(/[ \t\r]+$/, ""); lines[NR] = $0; if ($0 != "") last = NR }
+       END { for (i = 1; i <= last; i++) print lines[i] }'
+}
+
+pass=0
+total=0
+for in_file in "$pdir"/tests/*.in; do
+  total=$((total + 1))
+  name="$(basename "$in_file" .in)"
+  exp_file="$pdir/tests/$name.out"
+
+  timeout 2 "$tmp/prog" < "$in_file" > "$tmp/raw" 2> "$tmp/stderr"
+  code=$?
+
+  strip_prompts < "$tmp/raw" | normalize > "$tmp/actual"
+  normalize < "$exp_file" > "$tmp/expected"
+
+  if [ $code -eq 124 ]; then
+    verdict="${RED}時間切れ${RESET}(2秒以内に終わりませんでした。無限ループになっていませんか?)"
+  elif [ $code -ne 0 ]; then
+    verdict="${RED}実行時エラー${RESET}(終了コード $code。配列の範囲外やポインタの誤りがないか確認しましょう)"
+  elif cmp -s "$tmp/actual" "$tmp/expected"; then
+    echo "  テスト $name: ${GREEN}正解${RESET}"
+    pass=$((pass + 1))
+    continue
+  else
+    verdict="${RED}不正解${RESET}"
+  fi
+
+  echo "  テスト $name: $verdict"
+  if [ -s "$in_file" ]; then
+    echo "    入力:"
+    sed 's/^/      /' "$in_file"
+  fi
+  echo "    期待される出力:"
+  sed 's/^/      /' "$tmp/expected"
+  echo "    あなたの出力:"
+  sed 's/^/      /' "$tmp/actual"
+  if [ -s "$tmp/stderr" ]; then
+    echo "    エラー出力:"
+    sed 's/^/      /' "$tmp/stderr"
+  fi
+done
+
+echo
+if [ $pass -eq $total ]; then
+  echo "${GREEN}${BOLD}結果: $pass / $total 正解。全問クリアです!${RESET}"
+  exit 0
+else
+  echo "${RED}${BOLD}結果: $pass / $total 正解${RESET}"
+  exit 1
+fi

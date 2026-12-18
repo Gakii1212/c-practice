@@ -1,0 +1,21 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "開いているファイルを採点",
+      "type": "shell",
+      "command": "bash",
+      "args": ["${workspaceFolder}/judge", "${file}"],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": "$gcc"
+    },
+    {
+      "label": "開いているファイルを実行(自分で入力して試す)",
+      "type": "shell",
+      "command": "gcc -std=c11 -Wall -o /tmp/prog '${file}' -lm && /tmp/prog",
+      "presentation": { "reveal": "always", "panel": "dedicated", "focus": true, "clear": true },
+      "problemMatcher": "$gcc"
+    }
+  ]
+}
